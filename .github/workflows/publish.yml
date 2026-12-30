@@ -32,7 +32,7 @@ concurrency:
 jobs:
   release:
     name: Release
-    uses: jflowers/ship/.github/workflows/npm-release.yml@b75cdbd500b23b273160103997dee113492e6a96 # v0.14.0
+    uses: jflowers/ship/.github/workflows/npm-release.yml@597a30fc38b5ed107fb7e51997a6911ff6266700 # v0.14.2
     with:
       tag: ${{ inputs.tag }}
       ci_checks: '["typecheck and test"]'
