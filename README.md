@@ -9,9 +9,22 @@ debug_open (lock a repro) → hypothesize → experiment → observe → verifie
 
 See [SPEC.md](SPEC.md) for the design, and §3.13 there for how Phase 1 differs from it.
 
+## Supported OpenCode versions
+
+One package runs on both:
+
+| OpenCode | Status | How it loads |
+|---|---|---|
+| v1, 1.19.0 or newer | supported | v1 calls the default export's `server()` |
+| v2, 2.7.0 | supported; CI runs a whole investigation in a pinned 2.7.0 binary | v2 reads `id` and calls `setup()` |
+
+Other v2 releases are likely to work but aren't tested; the CI pin is in
+`.github/opencode/v2-pin.json` and moves together with the exact
+`@opencode/plugin` version in `package.json`.
+
 ## Install (global, inert until `debug_open`)
 
-`~/.config/opencode/opencode.jsonc`:
+OpenCode v1, `~/.config/opencode/opencode.jsonc`:
 
 ```jsonc
 {
@@ -22,12 +35,34 @@ See [SPEC.md](SPEC.md) for the design, and §3.13 there for how Phase 1 differs 
 }
 ```
 
+OpenCode v2 reads `plugins` instead (or run `opencode plugin add opencode-debug-harness`):
+
+```jsonc
+{
+  "plugins": [
+    "opencode-debug-harness"
+    // or with options: { "package": "opencode-debug-harness", "options": { "reportDir": "docs/debugging" } }
+  ]
+}
+```
+
 The plugin registers its `debugger` agent, `/debug` command and `debug-loop`
 skill itself; there is nothing to link into `~/.config/opencode`. A
 `debugger` entry in your own config is layered over the bundled one, so you
 can change its model or permissions and keep its prompt. To run a checkout
 instead of the release, `bun install` in it and list its `src/index.ts` by
-absolute path in place of the package name.
+absolute path in place of the package name (on v2, the checkout directory).
+
+### Differences on v2
+
+- The gate knows v2's tool names: `write`, `edit` and `patch` are edits, and
+  `shell` is checked like v1's `bash`.
+- v2's shell hook doesn't say which session started the shell, so
+  `DEBUG_HARNESS_INVESTIGATION` and `DEBUG_HARNESS_EXPERIMENT` are set for any
+  shell in a work tree with an open investigation, not only the bound
+  session's.
+- v2 gives plugins no log client: the harness's warnings go to the server's
+  stderr.
 
 Then, in any git repo, run `/debug <symptom>` or switch to the `debugger` agent.
 
