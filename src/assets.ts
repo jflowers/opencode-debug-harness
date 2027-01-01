@@ -69,3 +69,43 @@ export function registerAssets(config: object, dir: string = PACKAGE_DIR): void 
     layer(cfg.command, basename(file, ".md"), { ...meta, template: body })
   }
 }
+
+/** A bundled markdown file: its name (the file name), frontmatter and body. */
+export interface BundledEntry {
+  name: string
+  meta: Entry
+  body: string
+  path: string
+}
+
+function readEntries(dir: string): BundledEntry[] {
+  return markdownFiles(dir).map((path) => ({ name: basename(path, ".md"), path, ...parseMarkdown(readFileSync(path, "utf8")) }))
+}
+
+/** agents/<name>.md, for v2's `ctx.agent.transform`. */
+export function bundledAgents(dir: string = PACKAGE_DIR): BundledEntry[] {
+  return readEntries(join(dir, "agents"))
+}
+
+/** commands/<name>.md, for v2's `ctx.command.transform`. */
+export function bundledCommands(dir: string = PACKAGE_DIR): BundledEntry[] {
+  return readEntries(join(dir, "commands"))
+}
+
+/**
+ * skills/<dir>/SKILL.md, for v2's `ctx.skill.transform` (v2 has no config hook
+ * to put skills/ on `skills.paths`). The name comes from the frontmatter, else
+ * the directory.
+ */
+export function bundledSkills(dir: string = PACKAGE_DIR): BundledEntry[] {
+  const skills = join(dir, "skills")
+  if (!existsSync(skills)) return []
+  const out: BundledEntry[] = []
+  for (const entry of readdirSync(skills).sort()) {
+    const path = join(skills, entry, "SKILL.md")
+    if (!existsSync(path)) continue
+    const { meta, body } = parseMarkdown(readFileSync(path, "utf8"))
+    out.push({ name: typeof meta.name === "string" && meta.name ? meta.name : entry, meta, body, path })
+  }
+  return out
+}

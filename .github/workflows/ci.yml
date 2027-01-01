@@ -33,3 +33,48 @@ jobs:
         run: bun run test
       - name: Package contents
         run: npm pack --dry-run --ignore-scripts
+
+  opencode-v2:
+    # Loads the packed package in a pinned OpenCode v2 binary and drives a
+    # whole investigation through `opencode run` against a scripted model
+    # (scripts/v2-e2e.ts). The pin is .github/opencode/v2-pin.json; bumping
+    # it is a normal PR this job validates. @opencode/plugin in package.json
+    # is pinned to the same version.
+    name: opencode v2 end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Download the pinned opencode v2
+        env:
+          PIN: .github/opencode/v2-pin.json
+          DEST: ${{ runner.temp }}/opencode-v2
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version' "$PIN")
+          url=$(jq -er '.url' "$PIN")
+          sha=$(jq -er '.sha256' "$PIN")
+          case "$url" in
+            "https://github.com/anomalyco/opencode/releases/download/v${version}/"*) ;;
+            *) echo "::error::$PIN url is not an opencode v${version} release asset: $url"; exit 1 ;;
+          esac
+          mkdir -p "$DEST"
+          curl -fsSL --retry 3 -o "$DEST/opencode.tar.gz" "$url"
+          echo "$sha  $DEST/opencode.tar.gz" | sha256sum -c -
+          tar -xzf "$DEST/opencode.tar.gz" -C "$DEST"
+          test "$("$DEST/opencode" --version)" = "opencode v${version}"
+          # The v2 SDK the plugin builds against must match the binary.
+          test "$(jq -er '.dependencies["@opencode/plugin"]' package.json)" = "$version"
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
+      - name: Run under opencode v2
+        run: bun scripts/v2-e2e.ts "$RUNNER_TEMP/opencode-v2/opencode" "$RUNNER_TEMP"/pack/opencode-debug-harness-*.tgz
